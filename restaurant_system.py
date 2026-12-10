@@ -215,12 +215,25 @@ def reset_table(table_num: int) -> None:
 # ==============================================================================
 
 def display_menu() -> None:
-    """Renders the current menu and item prices in a clean tabular format."""
+    """Renders the current food menu and item prices in a clean tabular format."""
     print("\n" + "─" * 38)
     print("             TODAY'S MENU             ")
     print("─" * 38)
     for idx, (item, price) in enumerate(MENU.items(), start=1):
         print(f"  {idx}. {item:<14} : Rs. {price}")
+    print("─" * 38)
+
+
+def display_main_menu() -> None:
+    """Renders the console main menu options with Exit as the last item."""
+    print("\n" + "─" * 38)
+    print("              MAIN MENU               ")
+    print("─" * 38)
+    print("  1. Select Table / Take Order")
+    print("  2. View Food Menu")
+    print("  3. View Running Order")
+    print("  4. Generate Bill")
+    print("  5. Exit")
     print("─" * 38)
 
 
@@ -252,6 +265,42 @@ def print_bill_card(table_num: int) -> None:
 # ==============================================================================
 # Waiter Console Dispatcher
 # ==============================================================================
+
+def settle_table_bill(table_num: int) -> None:
+    """Computes, prints, and optionally settles the bill for a table."""
+    if not get_running_order(table_num):
+        print(f"Table {table_num} has no active orders to bill.")
+        return
+
+    bill = calculate_bill(table_num)
+    print("\n" + format_running_order(table_num))
+    print(bill["line_1"])
+    print(bill["line_2"])
+    print_bill_card(table_num)
+
+    try:
+        prompt = input(f"Settle and clear Table {table_num}? (y/n) [default: y]: ").strip().lower()
+        if prompt in ("", "y", "yes"):
+            reset_table(table_num)
+            print(f"Table {table_num} is cleared and ready for new guests.")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def prompt_table_number() -> Optional[int]:
+    """Prompts for and validates a table number, returning None if invalid or cancelled."""
+    try:
+        user_input = input(f"\nTable (1-{TOTAL_TABLES}): ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print("\nCancelled.")
+        return None
+
+    try:
+        return validate_table(user_input)
+    except ValueError as err:
+        print(err)
+        return None
+
 
 def take_order_for_table(table_num: int) -> None:
     """Manages the interactive ordering session for a given table."""
@@ -309,22 +358,7 @@ def take_order_for_table(table_num: int) -> None:
         print(result["message"])
 
     if generate_bill_requested:
-        if get_running_order(table_num):
-            bill = calculate_bill(table_num)
-            print("\n" + format_running_order(table_num))
-            print(bill["line_1"])
-            print(bill["line_2"])
-            print_bill_card(table_num)
-
-            try:
-                prompt = input(f"Settle and clear Table {table_num}? (y/n) [default: y]: ").strip().lower()
-                if prompt in ("", "y", "yes"):
-                    reset_table(table_num)
-                    print(f"Table {table_num} is cleared and ready for new guests.")
-            except (EOFError, KeyboardInterrupt):
-                pass
-        else:
-            print(f"Table {table_num} has no active orders to bill.")
+        settle_table_bill(table_num)
 
 
 def main() -> None:
@@ -333,27 +367,38 @@ def main() -> None:
     print("        RESTAURANT ORDER MANAGEMENT SYSTEM        ")
     print("               Production Console                 ")
     print("═" * 54)
-    display_menu()
 
     while True:
+        display_main_menu()
         try:
-            user_input = input("\nTable: ").strip()
+            choice = input("Enter your choice (1-5): ").strip()
         except (EOFError, KeyboardInterrupt):
             print("\nShutdown signal received. Exiting.")
             break
 
-        if not user_input:
+        if not choice:
             continue
 
-        if user_input.lower() in ("exit", "quit", "q"):
+        if choice == "1":
+            table_number = prompt_table_number()
+            if table_number is not None:
+                display_menu()
+                take_order_for_table(table_number)
+        elif choice == "2":
+            display_menu()
+        elif choice == "3":
+            table_number = prompt_table_number()
+            if table_number is not None:
+                print(format_running_order(table_number))
+        elif choice == "4":
+            table_number = prompt_table_number()
+            if table_number is not None:
+                settle_table_bill(table_number)
+        elif choice == "5" or choice.lower() in ("exit", "quit", "q"):
             print("\nThank you for using Restaurant Order Management System. Goodbye!\n")
             break
-
-        try:
-            table_number = validate_table(user_input)
-            take_order_for_table(table_number)
-        except ValueError as err:
-            print(err)
+        else:
+            print("Invalid choice. Please enter a number between 1 and 5.")
 
 
 if __name__ == "__main__":

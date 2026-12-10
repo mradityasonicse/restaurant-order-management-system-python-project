@@ -74,16 +74,22 @@ python restaurant_system.py
 ```
 
 ### Interactive Commands
-* Select a table: `Table: 5`
-* Add menu items: Type item name (`Burger`) or numeric index (`1`), then quantity (`2`).
-* Inspect running orders: Type `order` or `view`.
-* Settle and print receipt: Type `bill`.
-* Finish table session: Type `done`.
-* Exit console: Type `exit` or `q`.
+* **Main Menu (`1-5`)**:
+  * `1`: Select a table (`1-20`) and take orders
+  * `2`: View Today's Food Menu
+  * `3`: View running order for a table
+  * `4`: Generate and settle bill for a table
+  * `5` (or `exit` / `q`): Exit console
+* **Inside a Table Session**:
+  * Add menu items: Type item name (`Burger`) or numeric index (`1`), then quantity (`2`).
+  * Inspect running orders: Type `order` or `view`.
+  * Settle and print receipt: Type `bill`.
+  * Finish table session: Type `done`.
 
 ### Example Console Session
 ```text
-Table: 5
+Enter your choice (1-5): 1
+Table (1-20): 5
 [Active Session: Table 5]
 Order item: 1
 Quantity: 2
