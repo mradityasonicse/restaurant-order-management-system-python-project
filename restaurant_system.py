@@ -1,195 +1,138 @@
 """
 Restaurant Order Management System (PS-35)
-Console-based order dispatch, state management, and automated tax billing engine.
-
-Architecture:
-  - In-memory state with O(1) item lookups and isolated table order collections.
-  - Decoupled domain calculations, defensive input filters, and presentation layer.
+Simple console-based program to take table orders, track running tabs,
+and calculate bills with Service Charge (10%) and GST (5%).
 """
 
-from __future__ import annotations
-
 import sys
-from typing import Dict, List, Optional, TypedDict
 
-
-# Ensure UTF-8 output across standard Windows and Unix terminals
+# Make sure special characters like Rs. borders print cleanly on Windows
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
 
+# Constants and Menu Setup
 DELIMITER = "│"
+TOTAL_TABLES = 20
+SERVICE_CHARGE_RATE = 0.10  # 10% Service Charge
+GST_RATE = 0.05             # 5% GST
 
-# Core Menu & Business Rates
-MENU: Dict[str, int] = {
+# Menu dictionary storing item names and prices in Rs.
+MENU = {
     "Burger": 100,
     "Pizza": 200,
     "Coffee": 50,
 }
 
-TOTAL_TABLES: int = 20
-SERVICE_CHARGE_RATE: float = 0.10  # 10% on Subtotal
-GST_RATE: float = 0.05             # 5% on Subtotal
-
-
-class OrderRecord(TypedDict):
-    item: str
-    quantity: int
-    price: int
-    amount: int
-
-
-class BillBreakdown(TypedDict):
-    orders: List[OrderRecord]
-    subtotal: int
-    service_charge: float
-    gst: float
-    total: float
-    line_1: str
-    line_2: str
-
-
-# In-memory table order store (Tables 1 through 20)
-table_orders: Dict[int, List[OrderRecord]] = {
-    table_id: [] for table_id in range(1, TOTAL_TABLES + 1)
-}
+# Dictionary to store order lists for Tables 1 to 20
+table_orders = {}
+for table_id in range(1, TOTAL_TABLES + 1):
+    table_orders[table_id] = []
 
 
 # ==============================================================================
-# Input Validation & Sanitization Filters
+# Input Validation Functions
 # ==============================================================================
 
-def validate_table(table_input: object) -> int:
-    """
-    Validates and normalizes table input.
+def validate_table(table_input):
+    """Checks that the table number is a valid integer between 1 and 20."""
+    text = str(table_input).strip()
+    if text.isdigit():
+        table_num = int(text)
+        if 1 <= table_num <= TOTAL_TABLES:
+            return table_num
 
-    Raises:
-        ValueError: If table number is not an integer in range [1, TOTAL_TABLES].
-    """
-    try:
-        table_number = int(str(table_input).strip())
-        if 1 <= table_number <= TOTAL_TABLES:
-            return table_number
-        raise ValueError
-    except (ValueError, TypeError):
-        raise ValueError(f"Invalid table number. Enter a number between 1 and {TOTAL_TABLES}.")
+    print(f"Invalid table number. Enter a number between 1 and {TOTAL_TABLES}.")
+    return None
 
 
-def validate_item(item_input: object) -> str:
-    """
-    Validates and resolves menu item by name (case-insensitive) or menu index.
+def validate_item(item_input):
+    """Matches user input to a menu item by number (1, 2, 3) or name."""
+    query = str(item_input).strip()
+    menu_items = list(MENU.keys())
 
-    Raises:
-        ValueError: If item is not found in MENU.
-    """
-    raw_query = str(item_input).strip()
-    available_items = list(MENU.keys())
+    # Check if user entered a menu number like 1, 2, or 3
+    if query.isdigit():
+        index = int(query)
+        if 1 <= index <= len(menu_items):
+            return menu_items[index - 1]
 
-    # Support numeric menu index selection (1-indexed)
-    if raw_query.isdigit():
-        index = int(raw_query)
-        if 1 <= index <= len(available_items):
-            return available_items[index - 1]
-
-    # Case-insensitive string match
-    normalized_query = raw_query.lower()
+    # Check if user entered the item name (case-insensitive)
     for item_name in MENU:
-        if item_name.lower() == normalized_query:
+        if item_name.lower() == query.lower():
             return item_name
 
-    available_list = ", ".join(MENU.keys())
-    raise ValueError(f"Item not on the menu. Available: {available_list}")
+    available = ", ".join(menu_items)
+    print(f"Item not on the menu. Available: {available}")
+    return None
 
 
-def validate_quantity(quantity_input: object) -> int:
-    """
-    Validates that quantity is a strictly positive whole integer.
+def validate_quantity(quantity_input):
+    """Checks that quantity is a positive whole number (1 or more)."""
+    text = str(quantity_input).strip()
+    if text.isdigit():
+        qty = int(text)
+        if qty > 0:
+            return qty
 
-    Raises:
-        ValueError: If quantity is non-numeric, decimal, or <= 0.
-    """
-    try:
-        raw_str = str(quantity_input).strip()
-        if not raw_str.isdigit():
-            raise ValueError
-        parsed_qty = int(raw_str)
-        if parsed_qty > 0:
-            return parsed_qty
-        raise ValueError
-    except (ValueError, TypeError):
-        raise ValueError("Invalid quantity. Enter a whole number.")
+    print("Invalid quantity. Enter a whole number.")
+    return None
 
 
 # ==============================================================================
-# Domain & State Management Engine
+# Order & Billing Logic
 # ==============================================================================
 
-def add_order(table_num: int, item_name: str, quantity: int) -> Dict[str, str]:
-    """
-    Adds an order item to a table's running tab.
-    Aggregates quantity and updates amount if the item was already ordered.
-    """
+def add_order(table_num, item_name, quantity):
+    """Adds an item to the table's order list or updates quantity if already ordered."""
     unit_price = MENU[item_name]
 
-    # Aggregate if item is already in this table's order list
+    # If the item is already ordered on this table, just add the quantity
     for entry in table_orders[table_num]:
         if entry["item"] == item_name:
-            entry["quantity"] += quantity
+            entry["quantity"] = entry["quantity"] + quantity
             entry["amount"] = entry["quantity"] * unit_price
-            return {
-                "message": (
-                    f"{item_name} x{entry['quantity']} added to Table {table_num} "
-                    f"{DELIMITER} Amount: {entry['amount']}"
-                )
-            }
+            return f"{item_name} x{entry['quantity']} added to Table {table_num} {DELIMITER} Amount: {entry['amount']}"
 
-    # Append fresh order entry
+    # Otherwise create a new order record dictionary and add it to the list
     total_amount = unit_price * quantity
-    new_entry: OrderRecord = {
+    new_entry = {
         "item": item_name,
         "quantity": quantity,
         "price": unit_price,
         "amount": total_amount,
     }
     table_orders[table_num].append(new_entry)
-
-    return {
-        "message": (
-            f"{item_name} x{quantity} added to Table {table_num} "
-            f"{DELIMITER} Amount: {total_amount}"
-        )
-    }
+    return f"{item_name} x{quantity} added to Table {table_num} {DELIMITER} Amount: {total_amount}"
 
 
-def get_running_order(table_num: int) -> List[OrderRecord]:
-    """Retrieves current unbilled orders for the specified table."""
+def get_running_order(table_num):
+    """Returns the list of current orders for the given table."""
     return table_orders.get(table_num, [])
 
 
-def format_running_order(table_num: int) -> str:
-    """Formats running orders into a human-readable delimited string."""
+def format_running_order(table_num):
+    """Formats a table's current orders into a single readable text line."""
     orders = get_running_order(table_num)
     if not orders:
         return f"Table {table_num} has no active orders."
 
-    return f" {DELIMITER} ".join(
-        f"{entry['item']} x{entry['quantity']} = {entry['amount']}"
-        for entry in orders
-    )
+    parts = []
+    for entry in orders:
+        parts.append(f"{entry['item']} x{entry['quantity']} = {entry['amount']}")
+    return f" {DELIMITER} ".join(parts)
 
 
-def calculate_bill(table_num: int) -> BillBreakdown:
-    """
-    Computes financial breakdown for a table:
-      - Subtotal: Sum of (price * quantity)
-      - Service Charge: 10% of Subtotal
-      - GST: 5% of Subtotal
-      - Total: Subtotal + Service Charge + GST
-    """
+def calculate_bill(table_num):
+    """Calculates Subtotal, 10% Service Charge, 5% GST, and Grand Total."""
     orders = get_running_order(table_num)
-    subtotal = sum(entry["amount"] for entry in orders)
+
+    subtotal = 0
+    for entry in orders:
+        subtotal = subtotal + entry["amount"]
+
     service_charge = subtotal * SERVICE_CHARGE_RATE
     gst = subtotal * GST_RATE
     total = subtotal + service_charge + gst
@@ -205,27 +148,29 @@ def calculate_bill(table_num: int) -> BillBreakdown:
     }
 
 
-def reset_table(table_num: int) -> None:
-    """Clears all orders for a table upon bill settlement."""
+def reset_table(table_num):
+    """Clears all orders for a table after the bill is settled."""
     table_orders[table_num] = []
 
 
 # ==============================================================================
-# Presentation & CLI Formatting
+# Display & Printing Functions
 # ==============================================================================
 
-def display_menu() -> None:
-    """Renders the current food menu and item prices in a clean tabular format."""
+def display_menu():
+    """Prints today's food menu with item numbers and prices."""
     print("\n" + "─" * 38)
     print("             TODAY'S MENU             ")
     print("─" * 38)
-    for idx, (item, price) in enumerate(MENU.items(), start=1):
-        print(f"  {idx}. {item:<14} : Rs. {price}")
+    item_number = 1
+    for item, price in MENU.items():
+        print(f"  {item_number}. {item:<14} : Rs. {price}")
+        item_number = item_number + 1
     print("─" * 38)
 
 
-def display_main_menu() -> None:
-    """Renders the console main menu options with Exit as the last item."""
+def display_main_menu():
+    """Prints the main menu options with Exit at the end."""
     print("\n" + "─" * 38)
     print("              MAIN MENU               ")
     print("─" * 38)
@@ -237,8 +182,8 @@ def display_main_menu() -> None:
     print("─" * 38)
 
 
-def print_bill_card(table_num: int) -> None:
-    """Renders a structured, formatted receipt card to stdout."""
+def print_bill_card(table_num):
+    """Prints a formatted final receipt box for the customer."""
     bill = calculate_bill(table_num)
     if not bill["orders"]:
         print(f"\nTable {table_num} has no active orders to generate a bill.")
@@ -263,11 +208,11 @@ def print_bill_card(table_num: int) -> None:
 
 
 # ==============================================================================
-# Waiter Console Dispatcher
+# Interactive Console Handlers
 # ==============================================================================
 
-def settle_table_bill(table_num: int) -> None:
-    """Computes, prints, and optionally settles the bill for a table."""
+def settle_table_bill(table_num):
+    """Prints the bill summary and receipt, then clears the table if confirmed."""
     if not get_running_order(table_num):
         print(f"Table {table_num} has no active orders to bill.")
         return
@@ -279,31 +224,28 @@ def settle_table_bill(table_num: int) -> None:
     print_bill_card(table_num)
 
     try:
-        prompt = input(f"Settle and clear Table {table_num}? (y/n) [default: y]: ").strip().lower()
-        if prompt in ("", "y", "yes"):
-            reset_table(table_num)
-            print(f"Table {table_num} is cleared and ready for new guests.")
+        answer = input(f"Settle and clear Table {table_num}? (y/n) [default: y]: ").strip().lower()
     except (EOFError, KeyboardInterrupt):
-        pass
+        return
+
+    if answer in ("", "y", "yes"):
+        reset_table(table_num)
+        print(f"Table {table_num} is cleared and ready for new guests.")
 
 
-def prompt_table_number() -> Optional[int]:
-    """Prompts for and validates a table number, returning None if invalid or cancelled."""
+def prompt_table_number():
+    """Asks the user for a table number (1-20) and returns it if valid."""
     try:
         user_input = input(f"\nTable (1-{TOTAL_TABLES}): ").strip()
     except (EOFError, KeyboardInterrupt):
         print("\nCancelled.")
         return None
 
-    try:
-        return validate_table(user_input)
-    except ValueError as err:
-        print(err)
-        return None
+    return validate_table(user_input)
 
 
-def take_order_for_table(table_num: int) -> None:
-    """Manages the interactive ordering session for a given table."""
+def take_order_for_table(table_num):
+    """Runs the ordering loop for one table until 'done' or 'bill' is entered."""
     print(f"\n[Active Session: Table {table_num}]")
     print("Commands:")
     print("  • Item name or menu index (1: Burger, 2: Pizza, 3: Coffee)")
@@ -311,7 +253,7 @@ def take_order_for_table(table_num: int) -> None:
     print("  • 'bill'           : Compute taxes and print receipt")
     print("  • 'done'           : Exit table session\n")
 
-    generate_bill_requested = False
+    bill_requested = False
 
     while True:
         try:
@@ -326,7 +268,7 @@ def take_order_for_table(table_num: int) -> None:
         cmd = item_raw.lower()
 
         if cmd in ("bill", "generate bill"):
-            generate_bill_requested = True
+            bill_requested = True
             break
 
         if cmd in ("done", "exit", "quit", "finish"):
@@ -336,33 +278,30 @@ def take_order_for_table(table_num: int) -> None:
             print(format_running_order(table_num))
             continue
 
-        try:
-            valid_item = validate_item(item_raw)
-        except ValueError as err:
-            print(err)
+        valid_item = validate_item(item_raw)
+        if valid_item is None:
             continue
 
+        # Ask for quantity until a valid whole number is entered
         while True:
             try:
                 qty_raw = input("Quantity: ").strip()
             except (EOFError, KeyboardInterrupt):
                 qty_raw = "1"
 
-            try:
-                valid_qty = validate_quantity(qty_raw)
+            valid_qty = validate_quantity(qty_raw)
+            if valid_qty is not None:
                 break
-            except ValueError as err:
-                print(err)
 
-        result = add_order(table_num, valid_item, valid_qty)
-        print(result["message"])
+        message = add_order(table_num, valid_item, valid_qty)
+        print(message)
 
-    if generate_bill_requested:
+    if bill_requested:
         settle_table_bill(table_num)
 
 
-def main() -> None:
-    """Console application entry point."""
+def main():
+    """Main program loop showing the Main Menu and handling user choices."""
     print("\n" + "═" * 54)
     print("        RESTAURANT ORDER MANAGEMENT SYSTEM        ")
     print("               Production Console                 ")
