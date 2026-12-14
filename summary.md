@@ -171,4 +171,4 @@ Invalid quantity. Enter a whole number.
 
 1. **Decoupled Architecture**: Domain functions (`calculate_bill`, `add_order`) remain pure and independent of I/O, allowing straightforward migration to a web framework (FastAPI/Flask) or persistence engine (PostgreSQL/SQLite).
 2. **Crash Resilience**: Signal and EOF handlers (`KeyboardInterrupt`, `EOFError`) guarantee safe terminal detachment without unhandled stack traces.
-3. **Zero Technical Debt**: Codebase contains complete type hints (`TypedDict`, `List`, `Dict`, `Optional`), PEP 8 compliance, and 100% test coverage over critical validation paths.
+3. **Clean, Modular Design**: Follows PEP 8 formatting, clear function docstrings, and a beginner-friendly modular structure verified across normal, boundary, invalid-input, and multi-item test scenarios.

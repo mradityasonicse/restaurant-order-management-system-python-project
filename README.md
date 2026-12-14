@@ -135,7 +135,7 @@ The system is validated across normal operations, boundary limits, tax computati
 | **Test Case 2** | Minimum / Boundary billing | Table `1`, Coffee x1 | Subtotal: `50`, Total: `57.50` | **PASS** |
 | **Test Case 4** | Multi-item billing | Table `3`, Burger x2, Pizza x1, Coffee x4 | Subtotal: `600`, Total: `690.00` | **PASS** |
 | **Boundary Table IDs** | Table limits | Tables `1` and `20` | Accepted | **PASS** |
-| **Test Case 3 (Table)** | Range guardrails | `0`, `21`, `-1`, `"abc"` | `ValueError` raised | **PASS** |
-| **Test Case 3 (Item)** | Catalog enforcement | `"pasta"`, `"tea"`, `"99"` | `ValueError` raised | **PASS** |
-| **Test Case 3 (Quantity)**| Quantity checks | `0`, `-5`, `"abc"`, `"1.5"` | `ValueError` raised | **PASS** |
+| **Test Case 3 (Table)** | Range guardrails | `0`, `21`, `-1`, `"abc"` | Returns `None` + error prompt | **PASS** |
+| **Test Case 3 (Item)** | Catalog enforcement | `"pasta"`, `"tea"`, `"99"` | Returns `None` + error prompt | **PASS** |
+| **Test Case 3 (Quantity)**| Quantity checks | `0`, `-5`, `"abc"`, `"1.5"` | Returns `None` + error prompt | **PASS** |
 | **Table Reset Lifecycle** | Checkout lifecycle | Settle Table `2` | Active orders reset to `0` | **PASS** |
